@@ -1,0 +1,696 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+
+% ==================== COLOR PALETTE (TEACHER'S TEMPLATE) ====================
+\definecolor{vnuPurple}{HTML}{4B2E83}
+\definecolor{vnuPurpleDark}{HTML}{331E5C}
+\definecolor{vnuPurpleLight}{HTML}{F3EFFA}
+\definecolor{vnuPurpleBorder}{HTML}{C5B4E3}
+\definecolor{vnuGold}{HTML}{E4CDA1}
+\definecolor{vnuCream}{HTML}{FBF6EC}
+\definecolor{vnuCreamBorder}{HTML}{DFC99B}
+\definecolor{vnuTermBg}{HTML}{1B1B2F}
+\definecolor{vnuTermFg}{HTML}{E8E8F2}
+\definecolor{vnuTermGreen}{HTML}{6EE7B7}
+\definecolor{vnuTermYellow}{HTML}{FCD34D}
+\definecolor{vnuGreenBg}{HTML}{EFF7F1}
+\definecolor{vnuGreenBorder}{HTML}{3E8E5A}
+\definecolor{vnuRedBg}{HTML}{FDF0F0}
+\definecolor{vnuRedBorder}{HTML}{C63737}
+\definecolor{vnuGrayBg}{HTML}{F4F4F7}
+\definecolor{vnuGrayBorder}{HTML}{D0D0DC}
+\definecolor{vnuText}{HTML}{222230}
+
+% ==================== BEAMER THEME CONFIGURATION ====================
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{}
+\setbeamercolor{normal text}{fg=vnuText,bg=white}
+\setbeamercolor{structure}{fg=vnuPurple}
+\setbeamercolor{itemize item}{fg=vnuPurple}
+\setbeamercolor{itemize subitem}{fg=vnuPurple}
+\setbeamertemplate{itemize item}{\scriptsize$\blacksquare$}
+\setbeamertemplate{itemize subitem}{\scriptsize$\bullet$}
+\setbeamersize{text margin left=7mm,text margin right=7mm}
+\setlength{\leftmargini}{3.8mm}
+\setlength{\leftmarginii}{3.2mm}
+
+% Custom Frame Title with Slanted Gold Bar (Single-line height)
+\setbeamertemplate{frametitle}{%
+    \vspace{2.2mm}%
+    {\fontsize{15}{18}\selectfont\bfseries\color{vnuPurple}\insertframetitle\par}%
+    \vspace{0.8mm}%
+    \begin{tikzpicture}
+        \fill[vnuGold] (0,0) -- (2.4,0) -- (2.5,0.14) -- (0,0.14) -- cycle;
+    \end{tikzpicture}%
+    \vspace{-1.8mm}%
+}
+
+% ==================== REUSABLE TCOLORBOX COMPONENTS ====================
+\newtcolorbox{purpleCard}[1][]{
+    enhanced,
+    colback=vnuPurpleLight,
+    colframe=vnuPurpleBorder,
+    boxrule=0.7pt,
+    arc=2mm,
+    left=2mm,right=2mm,top=1.2mm,bottom=1.2mm,
+    fonttitle=\footnotesize\bfseries\color{vnuPurple},
+    coltitle=vnuPurple,
+    attach title to upper={\par\vspace{0.5mm}},
+    #1
+}
+
+\newtcolorbox{creamCard}[1][]{
+    enhanced,
+    colback=vnuCream,
+    colframe=vnuCreamBorder,
+    boxrule=0.7pt,
+    arc=2mm,
+    left=2mm,right=2mm,top=1.2mm,bottom=1.2mm,
+    fonttitle=\footnotesize\bfseries\color{vnuPurple},
+    coltitle=vnuPurple,
+    attach title to upper={\par\vspace{0.5mm}},
+    #1
+}
+
+\newtcolorbox{greenCard}[1][]{
+    enhanced,
+    colback=vnuGreenBg,
+    colframe=vnuGreenBorder,
+    boxrule=0.7pt,
+    arc=1.8mm,
+    left=2mm,right=2mm,top=1.1mm,bottom=1.1mm,
+    fonttitle=\footnotesize\bfseries\color{vnuGreenBorder},
+    coltitle=vnuGreenBorder,
+    attach title to upper={\par\vspace{0.5mm}},
+    #1
+}
+
+\newtcolorbox{redCard}[1][]{
+    enhanced,
+    colback=vnuRedBg,
+    colframe=vnuRedBorder,
+    boxrule=0.7pt,
+    arc=1.8mm,
+    left=2mm,right=2mm,top=1.1mm,bottom=1.1mm,
+    fonttitle=\footnotesize\bfseries\color{vnuRedBorder},
+    coltitle=vnuRedBorder,
+    attach title to upper={\par\vspace{0.5mm}},
+    #1
+}
+
+\newtcolorbox{termBox}[1][]{
+    enhanced,
+    colback=vnuTermBg,
+    colframe=vnuTermBg,
+    colupper=vnuTermFg,
+    boxrule=0pt,
+    arc=1.5mm,
+    left=2mm,right=2mm,top=1.2mm,bottom=1.2mm,
+    fontupper=\ttfamily\scriptsize,
+    #1
+}
+
+\newcommand{\takeaway}[1]{%
+    \vspace{0.8mm}%
+    \begin{tcolorbox}[enhanced,colback=vnuCream,colframe=vnuCreamBorder,boxrule=0.7pt,arc=1.8mm,
+                      left=2mm,right=2mm,top=0.9mm,bottom=0.9mm]
+        \centering\scriptsize\bfseries\color{vnuPurple}#1
+    \end{tcolorbox}%
+}
+
+\newcommand{\numCircle}[1]{%
+    \tikz[baseline=(char.base)]{\node[shape=circle,fill=vnuPurple,text=white,inner sep=1pt,minimum size=4.4mm,font=\scriptsize\bfseries] (char) {#1};}%
+}
+
+% Helper macro for Part Divider Slides
+\newcommand{\partSlide}[3]{%
+    {
+    \setbeamercolor{background canvas}{bg=vnuGold}
+    \begin{frame}[plain]
+        \vspace{26mm}
+        \hspace{6mm}
+        \begin{minipage}{0.88\textwidth}
+            \raggedright
+            {\fontsize{26}{30}\selectfont\bfseries\color{vnuPurple}#1\par}
+            \vspace{2mm}
+            \begin{tikzpicture}
+                \fill[vnuPurple] (0,0) -- (3.0,0) -- (3.12,0.20) -- (0,0.20) -- cycle;
+            \end{tikzpicture}
+            \vspace{3mm}
+
+            {\fontsize{14}{18}\selectfont\itshape\color{vnuPurple}#2\par}
+            \vspace{1.5mm}
+            {\footnotesize\color{vnuPurpleDark}#3\par}
+        \end{minipage}
+    \end{frame}
+    }
+}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 1: TITLE SLIDE
+% ==============================================================================
+{
+\setbeamercolor{background canvas}{bg=vnuPurple}
+\begin{frame}[plain]
+    \vspace{23mm}
+    \hspace{6mm}
+    \begin{minipage}{0.92\textwidth}
+        \raggedright
+        {\fontsize{18}{25}\selectfont\bfseries\color{white}
+        TRIỂN KHAI HỆ THỐNG THEO DÕI\\[0.5mm]
+        ĐA ĐỐI TƯỢNG UKF--DEEPSORT\\[0.5mm]
+        TRÊN NVIDIA JETSON NANO\par}
+        \vspace{4.5mm}
+        \begin{tikzpicture}
+            \fill[vnuGold] (0,0) -- (3.2,0) -- (3.32,0.20) -- (0,0.20) -- cycle;
+        \end{tikzpicture}
+        \vspace{4mm}
+
+        {\fontsize{12}{16.5}\selectfont\itshape\color{vnuGold}
+        Chuyển đổi sang C++17 / TensorRT FP16, tối ưu CUDA và kết quả thực nghiệm trên tập dữ liệu KITTI\par}
+    \end{minipage}
+
+    \vfill
+    \begin{flushright}
+        {\footnotesize\color{white!85}VNU - UNIVERSITY \textit{of} ENGINEERING \& TECHNOLOGY\hspace{4mm}}
+    \end{flushright}
+    \vspace{2mm}
+\end{frame}
+}
+
+% ==============================================================================
+% SLIDE 2: TỔNG QUAN & MỤC TIÊU BÁO CÁO
+% ==============================================================================
+\begin{frame}{Tổng quan bài toán và cấu trúc báo cáo}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.55\textwidth}
+            \begin{creamCard}[title={Luồng chuyển đổi từ mô hình thử nghiệm sang nhúng}]
+                \centering
+                \resizebox{\linewidth}{!}{%
+                \begin{tikzpicture}[
+                    box/.style={rectangle,rounded corners=1.6mm,draw=vnuPurpleBorder,fill=white,thick,minimum width=2.05cm,minimum height=0.85cm,align=center,font=\scriptsize}
+                ]
+                    \node[box,draw=vnuGold!80!black] (py) {\textbf{Bản mẫu Python}\\OpenVINO / PyTorch\\(Chạy trên Laptop)};
+                    \node[box,right=2.8mm of py,draw=vnuPurple,fill=vnuPurpleLight] (cpp) {\textbf{Pipeline C++17}\\TensorRT 8.2 FP16\\+ CUDA 10.2 Kernel};
+                    \node[box,right=2.8mm of cpp,draw=vnuGreenBorder,fill=vnuGreenBg] (nano) {\textbf{Jetson Nano 4GB}\\Đo tốc độ (FPS)\\\& Chấm TrackEval};
+                    \draw[-{Stealth[length=1.6mm]},thick,vnuPurple] (py) -- (cpp);
+                    \draw[-{Stealth[length=1.6mm]},thick,vnuPurple] (cpp) -- (nano);
+                \end{tikzpicture}%
+                }
+                \vspace{0.8mm}
+
+                \scriptsize
+                \textbf{Câu hỏi trọng tâm:} Làm thế nào để đưa hệ thống gồm 2 mạng nơ-ron (YOLO + ReID), dòng quang học (CMC) và bộ lọc phi tuyến (UKF) xuống chạy thời gian thực ($\ge 10$ FPS của KITTI) trong giới hạn 4GB RAM của Jetson Nano?
+            \end{creamCard}
+
+            \vspace{0.8mm}
+            \begin{purpleCard}[title={Tiến trình 3 giai đoạn thực hiện}]
+                \centering
+                \resizebox{\linewidth}{!}{%
+                \begin{tikzpicture}[
+                    stage/.style={rectangle,rounded corners=1.4mm,draw=vnuPurpleBorder,fill=white,minimum width=2.15cm,minimum height=0.78cm,align=center,font=\tiny}
+                ]
+                    \node[stage] (s1) {\textbf{GĐ 1}\\Kiến trúc C++17\\\& TensorRT FP16};
+                    \node[stage,right=2.5mm of s1] (s2) {\textbf{GĐ 2}\\Tối ưu CUDA\\\& YOLO 6 lớp};
+                    \node[stage,right=2.5mm of s2,fill=vnuPurple,text=white,draw=vnuPurple] (s3) {\textbf{GĐ 3}\\Đo đa chuỗi\\\& Đánh giá};
+                    \draw[-{Stealth[length=1.3mm]},vnuPurple] (s1) -- (s2);
+                    \draw[-{Stealth[length=1.3mm]},vnuPurple] (s2) -- (s3);
+                \end{tikzpicture}%
+                }
+            \end{purpleCard}
+        \end{column}
+
+        \begin{column}{0.42\textwidth}
+            \begin{purpleCard}[title={NỘI DUNG TRÌNH BÀY TRONG BÁO CÁO}]
+                \scriptsize
+                \numCircle{1}\hspace{1.5mm}\textbf{Đặc thù phần cứng \& Kiến trúc C++17}\\
+                Ràng buộc của Jetson Nano, mô hình UKF CTRV và luồng xử lý 1 khung hình.\\[2.2mm]
+                \numCircle{2}\hspace{1.5mm}\textbf{Tối ưu CUDA \& Đổi mô hình YOLO 6 lớp}\\
+                Phân tích nút thắt cổ chai, đưa tiền xử lý lên GPU và đổi khung hình chữ nhật.\\[2.2mm]
+                \numCircle{3}\hspace{1.5mm}\textbf{Kết quả đo tốc độ (FPS \& Latency)}\\
+                Tăng từ 9.28 FPS lên 16.71 -- 21.42 FPS trên 4 chuỗi KITTI.\\[2.2mm]
+                \numCircle{4}\hspace{1.5mm}\textbf{Đánh giá độ chính xác \& Hướng cải thiện}\\
+                Phân tích số liệu TrackEval và hiện tượng lệch nhãn cần khắc phục.
+            \end{purpleCard}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 3: PART A DIVIDER
+% ==============================================================================
+\partSlide{PHẦN A}{Bối cảnh phần cứng và kiến trúc pipeline C++17}{Ràng buộc tài nguyên của NVIDIA Jetson Nano và cách tổ chức luồng xử lý từng khung hình}
+
+% ==============================================================================
+% SLIDE 4: RÀNG BUỘC PHẦN CỨNG JETSON NANO
+% ==============================================================================
+\begin{frame}{Đặc thù phần cứng NVIDIA Jetson Nano (4GB RAM)}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.53\textwidth}
+            \scriptsize
+            \renewcommand{\arraystretch}{1.22}
+            \resizebox{\textwidth}{!}{%
+            \begin{tabular}{p{2.1cm}p{5.1cm}}
+                \rowcolor{vnuPurple}
+                \textcolor{white}{\textbf{Thành phần}} & \textcolor{white}{\textbf{Thông số thực tế trên board}} \\
+                \rowcolor{vnuCream}
+                \textbf{Vi xử lý (CPU)} & 4 nhân ARM Cortex-A57 @ 1.43 GHz (\texttt{aarch64}) \\
+                \textbf{Đồ họa (GPU)} & NVIDIA Maxwell, 128 nhân CUDA (\texttt{sm\_53}), không có Tensor Core, hỗ trợ FP16 \\
+                \rowcolor{vnuCream}
+                \textbf{Bộ nhớ RAM} & \textbf{4 GB LPDDR4 dùng chung} cho cả CPU và GPU (băng thông 25.6 GB/s) \\
+                \textbf{Lưu trữ} & 16 GB eMMC nội bộ (đã đầy 100\% bởi HĐH) + Thẻ nhớ microSD 64 GB mở rộng \\
+                \rowcolor{vnuCream}
+                \textbf{Phần mềm SDK} & Ubuntu 18.04, JetPack 4.6, CUDA 10.2, cuDNN 8.2, \textbf{TensorRT 8.2.1} \\
+                \textbf{Công suất nguồn} & Chế độ 10W MAXN (\texttt{nvpmodel -m 0}) + khóa xung nhịp tối đa (\texttt{jetson\_clocks}) \\
+            \end{tabular}%
+            }
+        \end{column}
+
+        \begin{column}{0.44\textwidth}
+            \begin{redCard}[title={Tại sao không chạy trực tiếp bản Python?}]
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Áp lực bộ nhớ 4GB RAM dùng chung:} Riêng runtime Python + PyTorch trên \texttt{aarch64} tiêu tốn gần 1.5 -- 2.0 GB RAM, dễ tràn bộ nhớ khi nạp cùng lúc 2 mạng YOLO và ReID.
+                    \item \textbf{Chi phí điều phối trên CPU yếu:} 4 nhân ARM Cortex-A57 xử lý vòng lặp Python, tiền xử lý ảnh và gán cặp chậm hơn nhiều so với C++17 biên dịch với \texttt{-O3 -mcpu=cortex-a57}.
+                    \item \textbf{Không tương thích OpenVINO:} Bản mẫu Python dùng OpenVINO (tối ưu cho CPU Intel x86), trong khi Jetson Nano cần \textbf{TensorRT FP16} trên GPU Maxwell.
+                \end{itemize}
+            \end{redCard}
+        \end{column}
+    \end{columns}
+
+    \takeaway{Mục tiêu thiết kế: Chuyển toàn bộ runtime sang C++17 + TensorRT 8.2 FP16, không phụ thuộc Python khi chạy trên board}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 5: KIẾN TRÚC PIPELINE C++17 XỬ LÝ TỪNG FRAME
+% ==============================================================================
+\begin{frame}{Luồng xử lý một khung hình (Frame) trong Pipeline C++17}
+    \centering
+    \begin{tikzpicture}[
+        pnode/.style={rectangle,rounded corners=1.5mm,draw=vnuPurple,fill=vnuPurpleLight,thick,minimum width=2.45cm,minimum height=0.92cm,align=center,font=\scriptsize},
+        gnode/.style={rectangle,rounded corners=1.5mm,draw=vnuGreenBorder,fill=vnuGreenBg,thick,minimum width=2.45cm,minimum height=0.92cm,align=center,font=\scriptsize},
+        cnode/.style={rectangle,rounded corners=1.5mm,draw=vnuCreamBorder,fill=vnuCream,thick,minimum width=2.45cm,minimum height=0.92cm,align=center,font=\scriptsize}
+    ]
+        \node[cnode] (read) {\textbf{1. Đọc Video}\\(\texttt{cv::VideoCapture})\\BGR 8-bit $\sim$3.1 ms};
+        \node[gnode,right=5.5mm of read] (upload) {\textbf{2. Upload GPU}\\(\texttt{CudaFrame})\\Copy 1 lần $\sim$1.0 ms};
+        \node[gnode,right=5.5mm of upload] (yolo) {\textbf{3. YOLO Detector}\\CUDA Letterbox +\\TRT FP16 + NMS};
+        \node[gnode,right=5.5mm of yolo] (reid) {\textbf{4. Unified ReID}\\CUDA Crop 128$\times$128\\TRT FP16 $\to$ 256D L2};
+
+        \node[cnode,below=4.5mm of upload] (cmc) {\textbf{2b. CMC (CPU)}\\Optical Flow LK +\\RANSAC Affine $H$};
+        \node[pnode,below=4.5mm of yolo] (ukf) {\textbf{5. UKF + 3-Stage}\\Dự đoán CTRV +\\Ghép Hungarian};
+        \node[cnode,below=4.5mm of reid] (out) {\textbf{6. Xuất kết quả}\\CSV Timings, Tracks\\KITTI \& MOT16};
+
+        \draw[-{Stealth[length=1.8mm]},thick,vnuPurple] (read) -- (upload);
+        \draw[-{Stealth[length=1.8mm]},thick,vnuGreenBorder] (upload) -- (yolo);
+        \draw[-{Stealth[length=1.8mm]},thick,vnuGreenBorder] (yolo) -- (reid);
+        \draw[-{Stealth[length=1.8mm]},thick,vnuPurple] (read.south) |- (cmc.west);
+        \draw[-{Stealth[length=1.8mm]},thick,vnuPurple] (cmc) -- (ukf);
+        \draw[-{Stealth[length=1.8mm]},thick,vnuPurple] (reid.south) -- ++(0,-2.2mm) -| (ukf.north);
+        \draw[-{Stealth[length=1.8mm]},thick,vnuPurple] (ukf) -- (out);
+    \end{tikzpicture}
+
+    \vspace{1.5mm}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \begin{greenCard}[title={Phần chạy trên GPU Maxwell (TensorRT + CUDA)}]
+                \scriptsize
+                \begin{itemize}
+                    \item Ảnh gốc BGR được đưa lên VRAM 1 lần duy nhất (\texttt{cudaMallocPitch}), dùng chung cho cả YOLO và ReID.
+                    \item Hai mạng YOLO và Unified ReID chạy suy luận FP16 trên CUDA stream riêng thông qua wrapper \texttt{TrtEngine}.
+                \end{itemize}
+            \end{greenCard}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \begin{purpleCard}[title={Phần chạy trên CPU Cortex-A57 (Eigen3 + OpenCV)}]
+                \scriptsize
+                \begin{itemize}
+                    \item Ước lượng chuyển động camera (\texttt{CMC}) trên ảnh thu nhỏ tỉ lệ 0.35 (có thể chạy song song bằng \texttt{std::async}).
+                    \item Bộ lọc phi tuyến \texttt{TrackUKF} (kiểu \texttt{double}) và giải bài toán gán cặp 3 vòng chỉ chiếm \textbf{dưới 0.9 ms/frame}.
+                \end{itemize}
+            \end{purpleCard}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 6: UKF CTRV VÀ GHÉP CẶP 3 VÒNG
+% ==============================================================================
+\begin{frame}{Mô hình động học UKF CTRV và chiến lược ghép cặp 3 vòng}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \begin{creamCard}[title={1. Bộ lọc Unscented Kalman Filter (UKF CTRV)}]
+                \scriptsize
+                \textbf{Vector trạng thái 8 chiều:} $\mathbf{x} = [c_x, c_y, a, h, v_x, v_y, \omega, \gamma]^T$\\
+                Trong đó $(c_x, c_y)$ là tâm hộp, $a = w/h$ là tỉ lệ khung, $h$ là chiều cao, $(v_x, v_y)$ là vận tốc, $\omega$ là tốc độ góc xoay, $\gamma$ là tốc độ biến thiên log-chiều cao ($h_{t+1} = h_t e^{\gamma \Delta t}$).
+                \vspace{0.8mm}
+                \begin{itemize}
+                    \item \textbf{Bù chuyển động camera (CMC):} Trước khi dự đoán, cả kỳ vọng $\mathbf{x}$ và hiệp phương sai $P_{8\times8}$ được biến đổi qua ma trận Affine $H_{\text{camera}}$ ($P \leftarrow J P J^T$).
+                    \item \textbf{Ổn định số học:} Sinh $2n+1 = 17$ điểm Sigma theo Merwe; cập nhật đo lường dùng phân rã \texttt{Eigen::LDLT} và công thức \textbf{Joseph form} để giữ $P$ đối xứng xác định dương.
+                \end{itemize}
+            \end{creamCard}
+        \end{column}
+
+        \begin{column}{0.49\textwidth}
+            \begin{purpleCard}[title={2. Ghép cặp 3 vòng (3-Stage Data Association)}]
+                \scriptsize
+                \numCircle{1}\hspace{1mm}\textbf{Vòng 1 -- Matching Cascade (Theo tuổi mất dấu):}\\
+                Tính khoảng cách \textbf{Cosine} (ReID) kết hợp cổng động học \textbf{Mahalanobis $D^2$} từ UKF ($D^2 \le 25.0$ cho xe cơ giới, $18.0$ cho người/xe đạp).\\[0.6mm]
+                \numCircle{2}\hspace{1mm}\textbf{Vòng 2 -- IoU/IoM có kiểm chứng ngoại hình:}\\
+                Cho các track vừa mất dấu 1 frame (\texttt{time\_since\_update == 1}); ghép bằng IoU/IoM nhưng chặn các cặp có \texttt{cosine > 0.55}.\\[0.6mm]
+                \numCircle{3}\hspace{1mm}\textbf{Vòng 3 -- Cứu hộ hình học (Geometric Recovery):}\\
+                Ghép các cặp còn sót bằng IoU/IoM; chỉ cập nhật tọa độ vào UKF và \textbf{truyền feature rỗng \texttt{\{\}}} để giữ nguyên ngoại hình EMA cũ.
+            \end{purpleCard}
+        \end{column}
+    \end{columns}
+
+    \takeaway{Toàn bộ khối toán học UKF CTRV + Cholesky LLT + 3 vòng Hungarian chỉ tốn 0.24 -- 0.87 ms mỗi frame trên Jetson Nano}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 7: PART B DIVIDER
+% ==============================================================================
+\partSlide{PHẦN B}{Tối ưu hóa tiền xử lý CUDA và mở rộng 6 lớp giao thông}{Phân tích định lượng nút thắt cổ chai từ dữ liệu CSV thực tế và các bước can thiệp để tăng tốc độ}
+
+% ==============================================================================
+% SLIDE 12: PHÂN TÍCH NÚT THẮT CỔ CHAI Ở BASELINE ĐẦU TIÊN
+% ==============================================================================
+\begin{frame}{Phân tích nút thắt cổ chai ở Baseline đầu tiên (9.28 FPS)}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.53\textwidth}
+            \scriptsize
+            \textbf{Cấu hình đo Baseline 1:} Chuỗi \texttt{KITTI-0000} (144 frames ổn định sau 10 frames warmup), mô hình \texttt{YOLO11n 640$\times$640} (80 lớp COCO), \texttt{ReID batch=1}, tiền xử lý ảnh bằng CPU (\texttt{cuda=0}).
+            \vspace{1mm}
+
+            \renewcommand{\arraystretch}{1.15}
+            \resizebox{\textwidth}{!}{%
+            \begin{tabular}{lrrr}
+                \rowcolor{vnuPurple}
+                \textcolor{white}{\textbf{Công đoạn (Stage)}} & \textcolor{white}{\textbf{TB (ms)}} & \textcolor{white}{\textbf{P95 (ms)}} & \textcolor{white}{\textbf{Tỷ trọng}} \\
+                \rowcolor{vnuCream}
+                \textbf{1. YOLO Detector (\texttt{yolo\_ms})} & \textbf{76.007} & \textbf{79.470} & \textbf{70.58\%} \\
+                \textbf{2. ReID Extractor (\texttt{reid\_ms})} & \textbf{19.618} & \textbf{40.318} & \textbf{18.22\%} \\
+                \rowcolor{vnuCream}
+                \textbf{3. Bù chuyển động (\texttt{cmc\_ms})} & 7.969 & 8.294 & 7.40\% \\
+                \textbf{4. Đọc Video (\texttt{read\_ms})} & 3.193 & 3.451 & 2.96\% \\
+                \rowcolor{vnuCream}
+                \textbf{5. UKF + Hungarian (\texttt{tracker\_ms})} & \textbf{0.796} & 1.988 & \textbf{0.74\%} \\
+                \textbf{6. Xuất kết quả (\texttt{output\_draw\_ms})} & 0.103 & 0.236 & 0.10\% \\
+                \hline
+                \rowcolor{vnuPurpleLight}
+                \textbf{Tổng (\texttt{frame\_work\_ms})} & \textbf{107.687} & \textbf{129.768} & \textbf{100.00\%} \\
+            \end{tabular}%
+            }
+        \end{column}
+
+        \begin{column}{0.44\textwidth}
+            \begin{creamCard}[title={Nhận xét từ số liệu đo thực tế}]
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Tốc độ ổn định đạt 9.28 FPS} (\texttt{107.69 ms/frame}); có tới \textbf{96/144 frame (66.7\%)} vượt quá ngưỡng 100 ms (10 FPS của video KITTI gốc).
+                    \item \textbf{YOLO và ReID chiếm 88.80\% tổng thời gian:}
+                    \begin{itemize}
+                        \item \texttt{yolo\_ms} luôn cố định quanh 76 ms.
+                        \item \texttt{reid\_ms} tăng tuyến tính theo số đối tượng $N$ trong ảnh: $\text{ReID} \approx 0.40 + 5.45 \times N\text{ (ms)}$ (lên tới 65.6 ms khi có 10 đối tượng ở Frame 150).
+                    \end{itemize}
+                    \item \textbf{Toàn bộ UKF + Hungarian chỉ mất 0.80 ms} (< 1\%) $\to$ Không phải là nút thắt về tốc độ, cần tập trung tối ưu YOLO, ReID và tiền xử lý ảnh.
+                \end{itemize}
+            \end{creamCard}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 13: TỐI ƯU 1 - TIỀN XỬ LÝ ẢNH TRÊN GPU BẰNG CUDA KERNEL
+% ==============================================================================
+\begin{frame}{Bước can thiệp 1: Đưa tiền xử lý ảnh của YOLO và ReID lên GPU CUDA}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \begin{redCard}[title={Điểm nghẽn của tiền xử lý trên CPU (\texttt{cuda=0})}]
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Tại YOLO:} Ở mỗi frame, CPU phải gọi \texttt{cv::resize}, tạo ảnh đệm xám \texttt{114}, gọi \texttt{cv::cvtColor(BGR2RGB)} rồi chạy 2 vòng lặp lồng nhau qua $640\times640 = 409.600$ điểm ảnh để chia \texttt{255.0f} và tách kênh \texttt{CHW}, sau đó mới copy từ RAM sang VRAM (\texttt{H2D}).
+                    \item \textbf{Tại ReID:} Với mỗi đối tượng phát hiện được, CPU lại cắt ROI, resize về $128\times128$, chuẩn hóa ImageNet $(\text{pixel}/255 - \mu)/\sigma$ và copy lẻ tẻ từng crop lên GPU.
+                \end{itemize}
+            \end{redCard}
+        \end{column}
+
+        \begin{column}{0.49\textwidth}
+            \begin{greenCard}[title={Giải pháp \texttt{CudaPreprocess.cu} (\texttt{cuda=1})}]
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Upload 1 lần duy nhất (\texttt{CudaFrame}):} Ngay sau khi đọc frame, copy ảnh BGR gốc lên GPU bằng \texttt{cudaMemcpy2DAsync} (chỉ tốn \textbf{0.97 ms}).
+                    \item \textbf{\texttt{yolo\_kernel} \& \texttt{reid\_kernel}:} Mỗi luồng CUDA tự tính nội suy song tuyến (\textit{bilinear interpolation}), đảo kênh \texttt{BGR $\to$ RGB}, chuẩn hóa và \textbf{ghi trực tiếp vào vùng nhớ đầu vào \texttt{device\_input()} của TensorRT} trên cùng một CUDA stream.
+                    \item Kiểm thử \texttt{cuda\_preprocess\_tests}: Sai số tối đa so với OpenCV $\le 1.1/255$.
+                \end{itemize}
+            \end{greenCard}
+        \end{column}
+    \end{columns}
+
+    \takeaway{Hiệu quả riêng của CUDA Preprocess (trên cùng model YOLO11n 640x640): YOLO giảm 11.6 ms (76.0 $\to$ 64.4 ms), ReID giảm 4.1 ms (19.6 $\to$ 15.5 ms)}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 14: TỐI ƯU 2 - KHUNG HÌNH CHỮ NHẬT & ĐỒNG BỘ 6 LỚP GIAO THÔNG
+% ==============================================================================
+\begin{frame}{Bước can thiệp 2: Khung hình chữ nhật 384$\times$640 và 6 lớp giao thông}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.49\textwidth}
+            \begin{creamCard}[title={1. Bất cập của khung vuông 640$\times$640 với ảnh KITTI}]
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{0.4mm}
+                    \item Ảnh gốc của tập dữ liệu KITTI có kích thước \textbf{1242$\times$375} (tỷ lệ khung hình rộng $\sim 3.31 : 1$).
+                    \item Khi đặt vào letterbox vuông \textbf{640$\times$640}, vùng ảnh thực chỉ chiếm \textbf{640$\times$193}, còn lại \textbf{447 dòng pixel (69.8\% diện tích tensor đầu vào) là viền xám padding vô nghĩa}.
+                    \item Khi chuyển sang \textbf{YOLO26n chữ nhật 384$\times$640}: giảm 40\% diện tích viền xám thừa mà độ phân giải vùng ảnh thực (\texttt{640$\times$193}) vẫn giữ nguyên 100\%; tổng số điểm lưới dự đoán (anchors $N$) giảm từ \textbf{8400} xuống \textbf{5040}.
+                \end{itemize}
+            \end{creamCard}
+        \end{column}
+
+        \begin{column}{0.48\textwidth}
+            \begin{purpleCard}[title={2. Đồng bộ 6 lớp đối tượng giao thông (Python \& C++)}]
+                \scriptsize
+                Thay vì xuất 80 lớp COCO (\texttt{[1, 84, 8400]} $\approx 2.82$ MB) rồi vứt bỏ 78 lớp, hệ thống chuẩn hóa về \textbf{6 lớp giao thông} (\texttt{[1, 10, 5040]} $\approx 0.20$ MB -- \textbf{nhỏ hơn 14 lần}):
+                \vspace{0.8mm}
+
+                \renewcommand{\arraystretch}{1.08}
+                \resizebox{\textwidth}{!}{%
+                \begin{tabular}{cll}
+                    \rowcolor{vnuPurple}
+                    \textcolor{white}{\textbf{ID}} & \textcolor{white}{\textbf{Tên lớp chuẩn}} & \textcolor{white}{\textbf{Mô tả đối tượng}} \\
+                    \rowcolor{vnuCream}
+                    \textbf{0} & \texttt{Person} & Người đi bộ (COCO \texttt{0}) \\
+                    \textbf{1} & \texttt{Bicycle} & Xe đạp / Người đi xe đạp (COCO \texttt{1}) \\
+                    \rowcolor{vnuCream}
+                    \textbf{2} & \texttt{Car} & Xe ô tô con / Van (COCO \texttt{2}) \\
+                    \textbf{3} & \texttt{Motorbike} & Xe máy (COCO \texttt{3}) \\
+                    \rowcolor{vnuCream}
+                    \textbf{4} & \texttt{Bus} & Xe buýt (COCO \texttt{5}) \\
+                    \textbf{5} & \texttt{Truck} & Xe tải (COCO \texttt{7}) \\
+                \end{tabular}%
+                }
+            \end{purpleCard}
+        \end{column}
+    \end{columns}
+
+    \takeaway{Mã nguồn C++ (YoloDetector \& CudaPreprocess) đã được cập nhật để tự động nhận diện cả engine 640x640 (80 lớp) lẫn 384x640 (6 lớp)}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 11: PART C DIVIDER
+% ==============================================================================
+\partSlide{PHẦN C}{Kết quả thực nghiệm đa chuỗi KITTI và đánh giá thẳng thắn}{Số liệu đo đạc thực tế trên Jetson Nano về cả tốc độ xử lý (FPS, Latency) lẫn độ chính xác (TrackEval HOTA, MOTA, IDF1)}
+
+% ==============================================================================
+% SLIDE 16: KẾT QUẢ TỐC ĐỘ TRÊN CHUỖI KITTI-0000 QUA 4 MỐC
+% ==============================================================================
+\begin{frame}{Kết quả tốc độ: So sánh 4 mốc cấu hình trên chuỗi KITTI-0000}
+    \renewcommand{\arraystretch}{1.18}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lrrrrl}
+        \rowcolor{vnuPurple}
+        \textcolor{white}{\textbf{Chỉ số (144 Frame ổn định)}} &
+        \textcolor{white}{\textbf{1. YOLO11n CPU}} &
+        \textcolor{white}{\textbf{2. YOLO11n CUDA}} &
+        \textcolor{white}{\textbf{3. YOLO26n 6-Cls CPU}} &
+        \textcolor{white}{\textbf{4. YOLO26n 6-Cls CUDA}} &
+        \textcolor{white}{\textbf{Mức cải thiện (Mốc 4 vs 1)}} \\
+        \rowcolor{vnuCream}
+        \textbf{Kích thước \& Số lớp} & 640$\times$640 (80 lớp) & 640$\times$640 (80 lớp) & 384$\times$640 (6 lớp) & \textbf{384$\times$640 (6 lớp)} & Giảm 14 lần kích thước output \\
+        \textbf{Steady Wall FPS} & 9.28 FPS & 10.79 FPS & 13.99 FPS & \textbf{16.71 FPS} & \textbf{Tăng +80.1\% tốc độ FPS} \\
+        \rowcolor{vnuCream}
+        \textbf{Wall FPS tổng (gồm warmup)} & 8.40 FPS & 9.62 FPS & 12.49 FPS & \textbf{14.64 FPS} & \textbf{Tăng +74.3\%} \\
+        \textbf{Thời gian Frame TB (\texttt{mean})} & 107.69 ms & 92.71 ms & 71.42 ms & \textbf{59.83 ms} & \textbf{Giảm 47.86 ms/frame (-44.4\%)} \\
+        \rowcolor{vnuCream}
+        \textbf{Thời gian Frame P95 / Max} & 129.77 / 152.60 ms & 108.75 / 115.71 ms & 91.86 / 96.91 ms & \textbf{75.75 / 79.63 ms} & Frame nặng nhất giảm 72.97 ms \\
+        \textbf{Số frame trễ $> 100$ ms} & 96 / 144 (66.7\%) & 35 / 144 (24.3\%) & \textbf{0 / 144 (0.0\%)} & \textbf{0 / 144 (0.0\%)} & \textbf{100\% frame đạt Real-time ($<80$ ms)} \\
+        \rowcolor{vnuCream}
+        \textbf{Riêng \texttt{yolo\_ms} (TB / P95)} & 76.01 / 79.47 ms & 64.41 / 67.26 ms & 36.98 / 37.74 ms & \textbf{28.98 / 29.16 ms} & \textbf{YOLO nhanh gấp 2.62 lần} \\
+        \textbf{Riêng \texttt{reid\_ms} (TB / P95)} & 19.62 / 40.32 ms & 15.51 / 31.42 ms & 22.44 / 42.42 ms & \textbf{17.89 / 33.38 ms} & Bắt nhiều hơn +31.7\% đối tượng \\
+        \rowcolor{vnuCream}
+        \textbf{Riêng \texttt{cmc\_ms} / \texttt{tracker\_ms}} & 7.97 / 0.80 ms & 7.93 / 0.69 ms & 7.97 / 0.71 ms & \textbf{7.96 / 0.73 ms} & UKF + Hungarian luôn $< 0.8$ ms \\
+    \end{tabular}%
+    }
+
+    \vspace{1.2mm}
+    \begin{creamCard}
+        \scriptsize
+        \textbf{Sự dịch chuyển nút thắt cổ chai:} Ở Mốc 4 (\texttt{YOLO26n 384$\times$640 CUDA}), thời gian của YOLO cố định ở \textbf{28.98 ms} bất kể số lượng xe. Trong khi đó, tại các frame có từ \textbf{8 đến 10 đối tượng} (cuối video \texttt{KITTI-0000}), thời gian của \textbf{ReID (\texttt{29.86 -- 37.12 ms}) đã vượt qua YOLO} do đang chạy tuần tự từng crop (\texttt{batch=1}, $\sim 3.85$ ms/crop).
+    \end{creamCard}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 17: KẾT QUẢ TỐC ĐỘ MỞ RỘNG TRÊN 4 CHUỖI KITTI
+% ==============================================================================
+\begin{frame}{Kết quả tốc độ mở rộng trên 4 chuỗi KITTI (Tổng 740 Frames)}
+    \renewcommand{\arraystretch}{1.18}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lrrrrl}
+        \rowcolor{vnuPurple}
+        \textcolor{white}{\textbf{Thông số đo (\texttt{cuda=1})}} &
+        \textcolor{white}{\textbf{\texttt{KITTI-0000}}} &
+        \textcolor{white}{\textbf{\texttt{KITTI-0002}}} &
+        \textcolor{white}{\textbf{\texttt{KITTI-0003}}} &
+        \textcolor{white}{\textbf{\texttt{KITTI-0016}}} &
+        \textcolor{white}{\textbf{Nhận xét kỹ thuật xuyên suốt 4 chuỗi}} \\
+        \rowcolor{vnuCream}
+        \textbf{Tổng số Frame (Steady)} & 154 (144) & 233 (223) & 144 (134) & 209 (199) & Tổng cộng 740 frames (700 frames ổn định) \\
+        \textbf{Mật độ Detections / Tracks TB} & 4.62 / 4.15 & 1.58 / 1.30 & 1.16 / 0.93 & 4.13 / 3.64 & Phản ánh đúng mật độ từ đường thoáng đến phố đông \\
+        \rowcolor{vnuCream}
+        \textbf{Steady Wall FPS} & \textbf{16.71 FPS} & \textbf{21.19 FPS} & \textbf{21.42 FPS} & \textbf{17.70 FPS} & \textbf{Đạt 16.7 -- 21.4 FPS (Gấp 1.7--2.1$\times$ tốc độ gốc 10Hz)} \\
+        \textbf{Frame Work Mean (ms)} & 59.83 ms & 47.20 ms & \textbf{46.66 ms} & 56.47 ms & Trung bình mọi chuỗi đều dưới 60 ms/frame \\
+        \rowcolor{vnuCream}
+        \textbf{Frame Work Median / P95 (ms)} & 56.88 / 75.75 & 45.27 / 58.60 & 45.84 / 53.21 & 56.60 / 67.73 & \textbf{0 / 700 frames vượt 100 ms (\texttt{above100 = 0\%})} \\
+        \textbf{\texttt{yolo\_ms} Mean / P95 (ms)} & \textbf{28.98 / 29.16} & \textbf{28.95 / 29.17} & \textbf{28.96 / 29.31} & \textbf{29.00 / 29.83} & \textbf{Bất biến ở 28.95 -- 29.00 ms (lệch chỉ 0.04 ms!)} \\
+        \rowcolor{vnuCream}
+        \textbf{\texttt{reid\_ms} Mean / P95 (ms)} & 17.89 / 33.38 & 6.41 / 17.18 & 4.78 / 11.40 & 15.50 / 25.87 & Quyết định sự khác biệt FPS giữa cảnh vắng và cảnh đông \\
+        \textbf{\texttt{cmc\_ms} Mean (ms)} & 7.96 ms & 7.24 ms & 8.49 ms & 6.95 ms & Ổn định quanh 7.0 -- 8.5 ms trên CPU \\
+        \rowcolor{vnuCream}
+        \textbf{\texttt{read\_ms} + \texttt{upload\_ms} (ms)} & 3.15 + 1.00 & 3.18 + 0.97 & 3.17 + 0.97 & 3.08 + 0.95 & Cố định ở $\sim 4.1$ ms \\
+        \textbf{\texttt{tracker\_ms} (UKF + Hungarian)} & 0.73 ms & 0.39 ms & \textbf{0.24 ms} & 0.87 ms & Luôn dưới 0.9 ms ngay cả trên cảnh đông người \texttt{0016} \\
+    \end{tabular}%
+    }
+
+    \takeaway{Trên cả 4 chuỗi video dài, Jetson Nano ở chế độ 10W MAXN duy trì xung nhịp ổn định, không xảy ra hiện tượng tụt FPS do nhiệt (Thermal Throttling)}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 18: KẾT QUẢ ĐỘ CHÍNH XÁC TRACKEVAL & PHÂN TÍCH THỰC TẾ
+% ==============================================================================
+\begin{frame}{Đánh giá độ chính xác bằng TrackEval và chẩn đoán mô hình}
+    \scriptsize
+    \textbf{1. So sánh trước và sau khi đổi sang mô hình 6 lớp trên chuỗi \texttt{KITTI-0000}:}
+    \vspace{0.8mm}
+
+    \renewcommand{\arraystretch}{1.12}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lrrrrrrrrrr}
+        \rowcolor{vnuPurple}
+        \textcolor{white}{\textbf{Mô hình \& Phạm vi chấm (\texttt{KITTI-0000})}} &
+        \textcolor{white}{\textbf{HOTA}} &
+        \textcolor{white}{\textbf{DetA}} &
+        \textcolor{white}{\textbf{AssA}} &
+        \textcolor{white}{\textbf{MOTA}} &
+        \textcolor{white}{\textbf{MOTP}} &
+        \textcolor{white}{\textbf{IDF1}} &
+        \textcolor{white}{\textbf{TP}} &
+        \textcolor{white}{\textbf{FN}} &
+        \textcolor{white}{\textbf{FP}} &
+        \textcolor{white}{\textbf{IDSW / Frag}} \\
+        \rowcolor{vnuCream}
+        \textbf{YOLO11n 80-Cls CUDA} (Riêng lớp Car -- 535 GT) & 40.12\% & 39.54\% & 41.00\% & 41.12\% & 79.66\% & 56.32\% & 286 & 249 & 49 & 17 / 21 \\
+        \textbf{YOLO26n 6-Cls CPU} (Riêng lớp Car -- 535 GT) & \textbf{43.67\%} & \textbf{49.25\%} & 38.90\% & \textbf{54.58\%} & 79.40\% & 55.77\% & \textbf{384} & \textbf{151} & 78 & \textbf{14 / 11} \\
+        \rowcolor{vnuCream}
+        \textbf{YOLO11n 80-Cls CUDA} (Gộp mục tiêu -- 711 GT) & 36.62\% & 36.91\% & 37.48\% & 28.69\% & 76.14\% & 48.69\% & 348 & 363 & 120 & 24 / 41 \\
+        \textbf{YOLO26n 6-Cls CUDA} (Gộp mục tiêu -- 711 GT) & \textbf{44.63\%} & \textbf{49.16\%} & \textbf{40.73\%} & \textbf{61.04\%} & 75.32\% & \textbf{59.28\%} & \textbf{532} & \textbf{179} & \textbf{83} & \textbf{15 / 13} \\
+    \end{tabular}%
+    }
+
+    \vspace{1.2mm}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \begin{greenCard}[title={Điểm mạnh đã kiểm chứng trên 4 chuỗi}]
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Độ khít hộp bao (\texttt{MOTP}) và Precision của UKF rất cao:} Trên \texttt{KITTI-0003}, đạt \texttt{MOTP = 88.65\%}, \texttt{IDP = 81.96\%}, \textbf{quỹ đạo không đứt lần nào (\texttt{Frag = 0}, \texttt{IDSW = 1})} và chỉ có 5 box dư (\texttt{FP = 5}).
+                    \item Trên \texttt{KITTI-0000}, giảm gần một nửa số mục tiêu bị sót (\texttt{FN} giảm từ 363 xuống 179) nhờ bắt ổn định các xe \texttt{Van} và người đi xe đạp.
+                \end{itemize}
+            \end{greenCard}
+        \end{column}
+
+        \begin{column}{0.49\textwidth}
+            \begin{redCard}[title={Vấn đề phát hiện khi mở rộng ra chuỗi \texttt{0002, 0003, 0016}}]
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Lệch nhãn lớp sang \texttt{Motorbike (lớp 3)} trên \texttt{KITTI-0016}:} Trong 750 hộp xuất ra trên \texttt{0016}, vị trí hộp trúng đối tượng thật tới \textbf{720 hộp (Precision vị trí 96\%)}, nhưng có tới \textbf{714/750 hộp bị gán nhãn là \texttt{Motorbike}} thay vì \texttt{Pedestrian} hay \texttt{Car}.
+                    \item \textbf{Nguyên nhân:} Trọng số \texttt{yolo26n\_traffic\_best.pt} mới được retrain toàn mạng (\texttt{freeze=0}) trên 150 ảnh đường phố có quá nhiều xe máy, gây quên đặc trưng phân lớp gốc (\textit{Catastrophic Forgetting}).
+                \end{itemize}
+            \end{redCard}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 19: TỔNG KẾT & HƯỚNG HOÀN THIỆN TIẾP THEO
+% ==============================================================================
+{
+\setbeamercolor{background canvas}{bg=vnuPurple}
+\begin{frame}[plain]
+    \vspace{1mm}
+    {\fontsize{15}{18}\selectfont\bfseries\color{white}Tổng kết quá trình triển khai và hướng cải thiện\par}
+    \vspace{0.5mm}
+    \begin{tikzpicture}
+        \fill[vnuGold] (0,0) -- (2.4,0) -- (2.5,0.14) -- (0,0.14) -- cycle;
+    \end{tikzpicture}
+    \vspace{0.3mm}
+
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.54\textwidth}
+            \begin{tcolorbox}[enhanced,colback=white,colframe=vnuPurpleBorder,arc=1.8mm,boxrule=0.6pt,left=2mm,right=2mm,top=0.7mm,bottom=0.7mm]
+                \scriptsize
+                \numCircle{1}\hspace{1mm}\textbf{Khắc phục lỗi lệch nhãn sang \texttt{Motorbike} của YOLO:}\\
+                Khởi tạo từ trọng số gốc, \textbf{đóng băng Backbone (\texttt{-{}-freeze 10})} khi fine-tune và bổ sung dữ liệu cân bằng \texttt{Person, Bicycle, Car} từ tập KITTI Train.\\[0.4mm]
+                \numCircle{2}\hspace{1mm}\textbf{Giảm tỷ lệ bỏ sót vật thể ở xa (\texttt{FN} trên \texttt{0002, 0003}):}\\
+                Triển khai \textbf{Hai ngưỡng tin cậy (0.25 / 0.55)}: giữ ngưỡng 0.55 để tạo track mới và chạy ReID, dùng box 0.25--0.55 để ghép cứu hộ hình học cho track UKF đã xác nhận.\\[0.4mm]
+                \numCircle{3}\hspace{1mm}\textbf{Giải quyết nút thắt ReID khi đông đối tượng ($\ge 8$ xe):}\\
+                Biên dịch ReID Engine với \textbf{Dynamic Micro-Batch (\texttt{batch=4, 8})} để gom các đối tượng cùng frame chạy qua 1 lần suy luận GPU thay vì tuần tự \texttt{batch=1}.\\[0.4mm]
+                \numCircle{4}\hspace{1mm}\textbf{Tối ưu thêm thời gian YOLO và CMC:}\\
+                Bật \texttt{-{}-cmc-overlap} để ẩn $\sim 8$ ms của CMC vào thời gian GPU và thử nghiệm kích thước chữ nhật \texttt{224$\times$640} khớp tỷ lệ ảnh KITTI \texttt{1242$\times$375}.
+            \end{tcolorbox}
+        \end{column}
+
+        \begin{column}{0.43\textwidth}
+            \begin{tcolorbox}[enhanced,colback=vnuPurpleLight,colframe=vnuPurpleBorder,arc=1.8mm,boxrule=0.6pt,left=2mm,right=2mm,top=0.9mm,bottom=0.9mm]
+                \scriptsize\color{vnuPurpleDark}
+                \textbf{Kết quả đã đạt được đến hiện tại:}\\[0.8mm]
+                $\bullet$ Hoàn thiện pipeline C++17 + TensorRT 8.2 FP16 + CUDA 10.2 chạy độc lập 100\% trên Jetson Nano 4GB.\\[0.8mm]
+                $\bullet$ Đưa toàn bộ khâu tiền xử lý ảnh của YOLO và ReID lên GPU bằng CUDA kernel và chuyển sang khung hình chữ nhật 384$\times$640 (6 lớp giao thông).\\[0.8mm]
+                $\bullet$ Tốc độ xử lý tăng từ \textbf{9.28 FPS} (\texttt{107.69 ms}) lên \textbf{16.71 -- 21.42 FPS} (\texttt{46.66 -- 59.83 ms}), 100\% khung hình trên 4 chuỗi KITTI đạt thời gian thực ($< 100$ ms).\\[0.8mm]
+                $\bullet$ Thời gian suy luận YOLO giảm \textbf{2.62 lần} (từ \texttt{76.01 ms} xuống \textbf{28.98 ms}), bộ lọc UKF CTRV + Hungarian chỉ chiếm \textbf{$< 0.9$ ms}.
+            \end{tcolorbox}
+        \end{column}
+    \end{columns}
+
+    \vspace{0.8mm}
+    \begin{tcolorbox}[enhanced,colback=vnuCream,colframe=vnuCreamBorder,boxrule=0.7pt,arc=1.8mm,left=2mm,right=2mm,top=0.8mm,bottom=0.8mm]
+        \centering\scriptsize\bfseries\color{vnuPurple}
+        Đo đạc định lượng từng thành phần giúp xác định đúng nơi cần tối ưu: Phần cứng \& Pipeline C++ đã thông suốt, trọng tâm tiếp theo là chất lượng dữ liệu Fine-tune YOLO và Batching ReID
+    \end{tcolorbox}
+\end{frame}
+}
+
+\end{document}

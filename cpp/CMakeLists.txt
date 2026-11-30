@@ -1,79 +1,94 @@
+# @file CMakeLists.txt
+# @brief Cấu hình host C++17, TensorRT 8.2, CUDA sm_53 và các target kiểm thử.
+# ENABLE_CUDA_PREPROCESS chỉ build kernel; runtime vẫn cần --cuda-preprocess để bật.
+# BUILD_PORTABLE_TESTS_ONLY bỏ qua phụ thuộc OpenCV/Eigen/CUDA, chỉ build test độc lập.
+
 cmake_minimum_required(VERSION 3.10)
 project(UKF_DeepSORT_Jetson LANGUAGES CXX)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
 if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Release)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
-
-# Cờ tối ưu hóa kiến trúc ARMv8-A cho Jetson Nano (Cortex-A57)
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64")
-    message(STATUS "[JETSON] Phát hiện nền tảng ARM aarch64! Kích hoạt tối ưu Cortex-A57.")
-    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=armv8-a -mcpu=cortex-a57 -funroll-loops -DNDEBUG")
-else()
-    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -funroll-loops -DNDEBUG")
+# Đăng ký các kiểm thử với CTest; các target cần GPU chỉ chạy trên môi trường phù hợp.
+include(CTest)
+option(BUILD_PORTABLE_TESTS_ONLY "Only dependency-free validation/Hungarian tests" OFF)
+add_executable(portable_tests tests/portable_tests.cpp src/third_party/Hungarian.cpp)
+target_include_directories(portable_tests PRIVATE include)
+add_test(NAME portable_tests COMMAND portable_tests)
+if(BUILD_PORTABLE_TESTS_ONLY)
+    return()
 endif()
-
-# 1. Thư viện OpenCV
 find_package(OpenCV REQUIRED)
-message(STATUS "Tìm thấy OpenCV: " ${OpenCV_VERSION} " tại " ${OpenCV_INCLUDE_DIRS})
-
-# 2. Thư viện Eigen 3 (Header-only)
 find_package(Eigen3 3.3 REQUIRED NO_MODULE)
-message(STATUS "Tìm thấy Eigen3 tại: " ${EIGEN3_INCLUDE_DIR})
-
-# 3. Kiểm tra CUDA & TensorRT
-option(ENABLE_TENSORRT "Kích hoạt NVIDIA TensorRT" ON)
-
+find_package(Threads REQUIRED)
+option(ENABLE_TENSORRT "Build TensorRT 8.2 runtime" ON)
+option(ENABLE_CUDA_PREPROCESS "Build opt-in CUDA 10.2 preprocess kernels" OFF)
+option(ENABLE_NVTX "Instrument Nsight Systems ranges" ON)
+set(HAS_TRT FALSE)
+# Yêu cầu đủ SDK khi bật TensorRT, không tự fallback sang inference giả.
 if(ENABLE_TENSORRT)
-    find_package(CUDA)
-    find_library(NVINFER_LIB nvinfer HINTS /usr/lib/aarch64-linux-gnu /usr/local/cuda/lib64)
-    find_path(NVINFER_INCLUDE_DIR NvInfer.h HINTS /usr/include/aarch64-linux-gnu /usr/local/cuda/include)
-
-    if(CUDA_FOUND AND NVINFER_LIB AND NVINFER_INCLUDE_DIR)
-        message(STATUS "Tìm thấy TensorRT tại: " ${NVINFER_LIB})
-        add_definitions(-DUSE_TENSORRT)
-        set(HAS_TRT TRUE)
-    else()
-        message(WARNING "Không tìm thấy TensorRT! Sẽ build ở chế độ CPU/Dummy cho các module AI.")
-        set(HAS_TRT FALSE)
+    find_package(CUDA REQUIRED)
+    find_library(NVINFER_LIB nvinfer HINTS /usr/lib/aarch64-linux-gnu)
+    find_path(NVINFER_INCLUDE_DIR NvInfer.h HINTS /usr/include/aarch64-linux-gnu)
+    if(NOT NVINFER_LIB OR NOT NVINFER_INCLUDE_DIR)
+        message(FATAL_ERROR "TensorRT requested but missing. Use ENABLE_TENSORRT=OFF only for CPU tests.")
+    endif()
+    set(HAS_TRT TRUE)
+endif()
+if(ENABLE_CUDA_PREPROCESS AND NOT HAS_TRT)
+    message(FATAL_ERROR "CUDA preprocessing requires TensorRT")
+endif()
+file(GLOB_RECURSE SRC_FILES src/*.cpp)
+add_executable(ukf_deepsort main.cpp ${SRC_FILES})
+target_include_directories(ukf_deepsort PRIVATE include ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(ukf_deepsort PRIVATE ${OpenCV_LIBS} Eigen3::Eigen Threads::Threads)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(ukf_deepsort PRIVATE -mcpu=cortex-a57)
+endif()
+if(HAS_TRT)
+    target_compile_definitions(ukf_deepsort PRIVATE USE_TENSORRT)
+    target_include_directories(ukf_deepsort PRIVATE ${CUDA_INCLUDE_DIRS} ${NVINFER_INCLUDE_DIR})
+    target_link_libraries(ukf_deepsort PRIVATE ${CUDA_CUDART_LIBRARY} ${NVINFER_LIB})
+    if(ENABLE_NVTX)
+        find_library(NVTX_LIB nvToolsExt HINTS ${CUDA_TOOLKIT_ROOT_DIR}/lib64)
+        find_path(NVTX_INCLUDE nvToolsExt.h HINTS ${CUDA_INCLUDE_DIRS})
+        if(NVTX_LIB AND NVTX_INCLUDE)
+            target_compile_definitions(ukf_deepsort PRIVATE USE_NVTX)
+            target_include_directories(ukf_deepsort PRIVATE ${NVTX_INCLUDE})
+            target_link_libraries(ukf_deepsort PRIVATE ${NVTX_LIB})
+        else()
+            message(WARNING "NVTX unavailable: CSV timing remains enabled, Nsight ranges disabled")
+        endif()
     endif()
 endif()
-
-include_directories(
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${OpenCV_INCLUDE_DIRS}
-    ${EIGEN3_INCLUDE_DIR}
-)
-
-if(HAS_TRT)
-    include_directories(
-        ${CUDA_INCLUDE_DIRS}
-        ${NVINFER_INCLUDE_DIR}
-    )
+# Kernel CUDA cần TensorRT và dùng C++14 riêng để tương thích nvcc 10.2.
+if(ENABLE_CUDA_PREPROCESS)
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include ${CUDA_INCLUDE_DIRS})
+    list(APPEND CUDA_NVCC_FLAGS "-O3" "-std=c++14" "-gencode=arch=compute_53,code=sm_53" "-DUSE_CUDA_PREPROCESS")
+    set(CMAKE_CXX_STANDARD 14)
+    set(CUDA_PROPAGATE_HOST_FLAGS OFF)
+    cuda_add_library(cuda_preprocess STATIC src/models/CudaPreprocess.cu)
+    set(CMAKE_CXX_STANDARD 17)
+    target_compile_definitions(ukf_deepsort PRIVATE USE_CUDA_PREPROCESS)
+    target_link_libraries(ukf_deepsort PRIVATE cuda_preprocess)
+    add_executable(cuda_preprocess_tests tests/cuda_preprocess_tests.cpp)
+    target_compile_definitions(cuda_preprocess_tests PRIVATE USE_CUDA_PREPROCESS)
+    target_include_directories(cuda_preprocess_tests PRIVATE include ${OpenCV_INCLUDE_DIRS} ${CUDA_INCLUDE_DIRS})
+    target_link_libraries(cuda_preprocess_tests PRIVATE cuda_preprocess ${OpenCV_LIBS} ${CUDA_CUDART_LIBRARY})
+    add_test(NAME cuda_preprocess_tests COMMAND cuda_preprocess_tests)
 endif()
-
-file(GLOB_RECURSE SRC_FILES 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
-)
-
-add_executable(ukf_deepsort 
-    ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp 
-    ${SRC_FILES}
-)
-
-target_link_libraries(ukf_deepsort
-    PRIVATE
-    ${OpenCV_LIBS}
-    Eigen3::Eigen
-)
-
-if(HAS_TRT)
-    target_link_libraries(ukf_deepsort
-        PRIVATE
-        ${CUDA_LIBRARIES}
-        ${NVINFER_LIB}
-    )
+# Test batch cần engine thực nên không tự đăng ký vào CTest.
+if(BUILD_TESTING AND HAS_TRT)
+    add_executable(reid_batch_tests tests/reid_batch_tests.cpp src/models/ReidExtractor.cpp src/models/TrtEngine.cpp)
+    target_compile_definitions(reid_batch_tests PRIVATE USE_TENSORRT)
+    target_include_directories(reid_batch_tests PRIVATE include ${OpenCV_INCLUDE_DIRS} ${CUDA_INCLUDE_DIRS} ${NVINFER_INCLUDE_DIR})
+    target_link_libraries(reid_batch_tests PRIVATE ${OpenCV_LIBS} ${CUDA_CUDART_LIBRARY} ${NVINFER_LIB})
+endif()
+# Test core dùng dữ liệu tổng hợp nhưng vẫn cần thư viện OpenCV/Eigen để link.
+if(BUILD_TESTING)
+    add_executable(core_tests tests/core_tests.cpp src/core/UKF.cpp src/core/Track.cpp src/core/Tracker.cpp src/core/Matching.cpp src/third_party/Hungarian.cpp)
+    target_include_directories(core_tests PRIVATE include ${OpenCV_INCLUDE_DIRS})
+    target_link_libraries(core_tests PRIVATE ${OpenCV_LIBS} Eigen3::Eigen)
+    add_test(NAME core_tests COMMAND core_tests)
 endif()

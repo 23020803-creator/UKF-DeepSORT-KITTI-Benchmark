@@ -1,5 +1,9 @@
 # UKF-DeepSORT C++ Deployment for NVIDIA Jetson Nano
 
+Quy chuẩn chú thích tiếng Việt dùng chung cho mã nguồn: [COMMENT_GUIDE.md](COMMENT_GUIDE.md).
+
+Hướng dẫn CUDA/batch ReID/NVTX, kiểm thử, trạng thái nghiệm thu và các lệnh giữ nguyên binary baseline: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Các đường CUDA/batch/overlap hiện là tùy chọn, chưa được đo lại trên Nano.
+
 Dự án triển khai thuật toán **Multi-Object Tracking (UKF-DeepSORT)** bằng **C++17** tối ưu hóa đặc biệt cho thiết bị nhúng **NVIDIA Jetson Nano** (Tegra X1, 128 Maxwell GPU cores, ARM Cortex-A57 CPU).
 
 ---
@@ -7,7 +11,7 @@ Dự án triển khai thuật toán **Multi-Object Tracking (UKF-DeepSORT)** b�
 ## 1. Yêu Cầu Hệ Thống & Cài Đặt Trên Jetson Nano
 
 * **Phần cứng**: NVIDIA Jetson Nano (4GB Developer Kit).
-* **Hệ điều hành**: JetPack 4.6+ (Ubuntu 18.04 LTS aarch64) hoặc JetPack 5.x.
+* **Hệ điều hành đích**: JetPack 4.6.x (Ubuntu 18.04 LTS aarch64), CUDA 10.2, TensorRT 8.2.1 trên Nano B01 4GB.
 * **Thư viện phụ thuộc**:
   * CUDA Toolkit (đã có sẵn trong JetPack).
   * TensorRT 8.x (đã có sẵn trong JetPack).
@@ -24,26 +28,19 @@ sudo apt-get install -y build-essential cmake git libeigen3-dev libopencv-dev
 
 ## 2. Bước 1: Biên Dịch TensorRT Engine (Chạy trên Jetson Nano)
 
-Từ thư mục gốc dự án, bạn có 2 cách xuất Engine TensorRT FP16:
+Từ thư mục `cpp`, dùng `trtexec` để build `.onnx` sang `.engine` FP16. Nếu hai engine hiện có đã chạy được thì giữ nguyên để lấy baseline; không cần build lại. Ví dụ dưới chỉ dùng khi tạo engine lần đầu:
 
-### Cách 1: Sử dụng lệnh yolo export (Khuyến nghị, nhanh nhất)
 ```bash
-yolo export model=weights/yolo26n_traffic_best.pt format=engine half=True imgsz=640 device=0
-# Lệnh trên sẽ sinh ra file weights/yolo26n_traffic_best.engine
-```
-
-### Cách 2: Sử dụng công cụ `trtexec` của JetPack
-```bash
-# 1. Biên dịch YOLO Detection (6 classes Traffic fine-tuned)
+# 1. Biên dịch YOLO Detection
 /usr/src/tensorrt/bin/trtexec \
-    --onnx=weights/yolo26n_traffic_best.onnx \
-    --saveEngine=weights/yolo26n_fp16.engine \
+    --onnx=../weights/yolo11n.onnx \
+    --saveEngine=../weights/yolo11n_fp16.engine \
     --fp16
 
 # 2. Biên dịch Unified ReID (MobileNetV4 128x128 256D)
 /usr/src/tensorrt/bin/trtexec \
-    --onnx=weights/unified/unified_reid.onnx \
-    --saveEngine=weights/unified/unified_reid_fp16.engine \
+    --onnx=../weights/unified/unified_reid.onnx \
+    --saveEngine=../weights/unified/unified_reid_fp16.engine \
     --fp16
 ```
 
@@ -63,7 +60,7 @@ Hoặc biên dịch thủ công qua CMake:
 cd cpp
 mkdir -p build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release ..
-make -j4
+make -j2
 ```
 
 ---
@@ -74,10 +71,10 @@ make -j4
 cd cpp/build
 
 # Chạy với Webcam USB / Camera CSI
-./ukf_deepsort 0 ../../weights/yolo26n_fp16.engine ../../weights/unified/unified_reid_fp16.engine
+./ukf_deepsort 0 ../../weights/yolo11n_fp16.engine ../../weights/unified/unified_reid_fp16.engine
 
 # Chạy với file Video test
-./ukf_deepsort path/to/video.mp4 ../../weights/yolo26n_fp16.engine ../../weights/unified/unified_reid_fp16.engine
+./ukf_deepsort path/to/video.mp4 ../../weights/yolo11n_fp16.engine ../../weights/unified/unified_reid_fp16.engine
 ```
 
 ---

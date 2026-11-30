@@ -1,10 +1,17 @@
+/**
+ * @file Visualizer.cpp
+ * @brief Vẽ kết quả theo dõi với màu ổn định theo ID.
+ * @details Chỉ giữ lịch sử các ID có trong lần vẽ hiện tại; mỗi quỹ đạo lưu tối đa 30 điểm.
+ */
 #include "utils/Visualizer.hpp"
 #include <string>
+#include <set>
 
 namespace ukf_deepsort {
 
+/** @brief Khởi tạo bảng màu dùng để hiển thị ID. */
 Visualizer::Visualizer() {
-    // Khởi tạo bảng màu sắc phân biệt các ID
+
     color_palette_ = {
         cv::Scalar(255, 56, 56),   cv::Scalar(255, 157, 151), cv::Scalar(255, 112, 31),
         cv::Scalar(255, 178, 29),  cv::Scalar(207, 210, 49),  cv::Scalar(72, 249, 10),
@@ -16,24 +23,31 @@ Visualizer::Visualizer() {
     };
 }
 
+/** @brief Chọn màu ổn định bằng ID modulo kích thước bảng màu. */
 cv::Scalar Visualizer::get_color(int id) const {
     if (color_palette_.empty()) return cv::Scalar(0, 255, 0);
     return color_palette_[static_cast<size_t>(id) % color_palette_.size()];
 }
 
+/** @brief Vẽ bbox, ID, đuôi quỹ đạo và FPS trực tiếp lên ảnh BGR. */
 void Visualizer::draw(cv::Mat& image, const std::vector<TrackResult>& results, double fps) {
     if (image.empty()) return;
 
+    // Xóa lịch sử ID không xuất hiện để bộ nhớ không tăng mãi theo số track từng tạo.
+    std::set<int> active;
+    for (const auto& r : results) active.insert(r.track_id);
+    for (auto it = trajectories_.begin(); it != trajectories_.end();) {
+        if (!active.count(it->first)) it = trajectories_.erase(it); else ++it;
+    }
     for (const auto& res : results) {
         cv::Scalar color = get_color(res.track_id);
         cv::Rect rect(static_cast<int>(res.bbox.x), static_cast<int>(res.bbox.y),
                       static_cast<int>(res.bbox.w), static_cast<int>(res.bbox.h));
 
-        // Vẽ bounding box
         cv::rectangle(image, rect, color, 2);
 
-        // Lưu và vẽ đuôi quỹ đạo di chuyển
         cv::Point center(static_cast<int>(res.bbox.cx()), static_cast<int>(res.bbox.cy()));
+        // Mỗi ID giữ tối đa 30 tâm hộp; frame mất detection sẽ mất lịch sử khi vẽ lần sau.
         auto& pts = trajectories_[res.track_id];
         pts.push_back(center);
         if (pts.size() > 30) pts.pop_front();
@@ -42,12 +56,7 @@ void Visualizer::draw(cv::Mat& image, const std::vector<TrackResult>& results, d
             cv::line(image, pts[i - 1], pts[i], color, 2);
         }
 
-        // Vẽ nhãn văn bản (6 lớp giao thông thực tế: Person, Bicycle, Car, Motorbike, Bus, Truck)
-        static const std::vector<std::string> traffic_class_names = {
-            "Person", "Bicycle", "Car", "Motorbike", "Bus", "Truck"
-        };
-        std::string cls_str = (res.class_id >= 0 && res.class_id < static_cast<int>(traffic_class_names.size()))
-                              ? traffic_class_names[res.class_id] : ("Class " + std::to_string(res.class_id));
+        std::string cls_str = traffic_class_name(res.class_id);
         std::string label = "ID:" + std::to_string(res.track_id) + " " + cls_str;
 
         int baseLine = 0;
@@ -60,7 +69,7 @@ void Visualizer::draw(cv::Mat& image, const std::vector<TrackResult>& results, d
                     cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
     }
 
-    // Hiển thị FPS
+    // Nhãn là FPS caller truyền vào, không tự đo throughput tại visualizer.
     if (fps > 0.0) {
         std::string fps_text = "FPS: " + std::to_string(static_cast<int>(fps));
         cv::putText(image, fps_text, cv::Point(20, 40),
@@ -68,4 +77,4 @@ void Visualizer::draw(cv::Mat& image, const std::vector<TrackResult>& results, d
     }
 }
 
-} // namespace ukf_deepsort
+}

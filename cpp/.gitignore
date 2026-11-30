@@ -1,0 +1,5 @@
+/build-check-deps/
+/build-*/
+/tests/*.exe
+/tests/*.o
+/runs/

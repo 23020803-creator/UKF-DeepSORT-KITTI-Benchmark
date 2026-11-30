@@ -1,19 +1,28 @@
+/**
+ * @file UKF.cpp
+ * @brief Dự đoán sigma CTRV và correction tuyến tính cho observation XYAH.
+ * @details P là covariance trạng thái, Q là nhiễu quá trình, R là nhiễu đo. CMC biến đổi cả mean và các tương quan chéo trong P.
+ */
 #include "core/UKF.hpp"
 #include <cmath>
 #include <algorithm>
+#include <stdexcept>
 
 namespace ukf_deepsort {
 
+/** @brief Khởi tạo trọng số sigma và dt theo FPS nguồn; FPS không dương dùng dt = 0.1 giây. */
 TrackUKF::TrackUKF(double fps) {
     dt_ = (fps > 0.0) ? (1.0 / fps) : 0.1;
     init_sigma_weights();
 }
 
+/** @brief Tính trọng số mean/covariance của phép biến đổi sigma theo Merwe. */
 void TrackUKF::init_sigma_weights() {
     double n = static_cast<double>(DIM_X);
     lambda_ = alpha_ * alpha_ * (n + kappa_) - n;
     double c = n + lambda_;
 
+    // Sigma trung tâm có trọng số riêng; Wc bổ sung hiệu chỉnh phân bố theo beta.
     Wm_(0) = lambda_ / c;
     Wc_(0) = lambda_ / c + (1.0 - alpha_ * alpha_ + beta_);
 
@@ -23,27 +32,35 @@ void TrackUKF::init_sigma_weights() {
     }
 }
 
+/** @brief Đối xứng và chặn trị riêng covariance; dùng jitter nếu phân rã eigen thất bại. */
 TrackUKF::StateCovariance TrackUKF::enforce_spd(const StateCovariance& matrix, double min_eig) {
+    if (!matrix.allFinite()) throw std::runtime_error("Non-finite UKF covariance");
     StateCovariance sym = (matrix + matrix.transpose()) * 0.5;
     Eigen::SelfAdjointEigenSolver<StateCovariance> es(sym);
     if (es.info() == Eigen::Success) {
         Eigen::Matrix<double, DIM_X, 1> ev = es.eigenvalues().cwiseMax(min_eig);
         return es.eigenvectors() * ev.asDiagonal() * es.eigenvectors().transpose();
     }
+    // Fallback chỉ thêm jitter; không chứng minh mọi ma trận đầu vào đều trở thành SPD.
     return sym + StateCovariance::Identity() * min_eig;
 }
 
+/** @brief Đối xứng và chặn trị riêng covariance đo; dùng jitter nếu phân rã thất bại. */
 TrackUKF::MeasurementCovariance TrackUKF::enforce_spd_meas(const MeasurementCovariance& matrix, double min_eig) {
+    if (!matrix.allFinite()) throw std::runtime_error("Non-finite UKF measurement covariance");
     MeasurementCovariance sym = (matrix + matrix.transpose()) * 0.5;
     Eigen::SelfAdjointEigenSolver<MeasurementCovariance> es(sym);
     if (es.info() == Eigen::Success) {
         Eigen::Matrix<double, DIM_Z, 1> ev = es.eigenvalues().cwiseMax(min_eig);
         return es.eigenvectors() * ev.asDiagonal() * es.eigenvectors().transpose();
     }
+    // Fallback chỉ thêm jitter khi phân rã thất bại; caller vẫn kiểm solver.
     return sym + MeasurementCovariance::Identity() * min_eig;
 }
 
+/** @brief Tạo nhiễu quá trình theo chiều cao; hiện chưa hiệu chỉnh Q theo dt biến thiên. */
 TrackUKF::StateCovariance TrackUKF::get_dynamic_Q(double h) const {
+    // Q hiện tăng theo kích thước mục tiêu, chưa mô hình hóa dt biến thiên.
     double std_pos = 0.05 * h;
     double std_vel = 0.5 * h;
 
@@ -58,9 +75,11 @@ TrackUKF::StateCovariance TrackUKF::get_dynamic_Q(double h) const {
     Q(6, 6) = 1e-4;
     Q(7, 7) = 1e-4;
 
+    /** @brief Đối xứng và chặn trị riêng covariance; dùng jitter nếu phân rã eigen thất bại. */
     return enforce_spd(Q);
 }
 
+/** @brief Đặt mean từ observation XYAH, vận tốc ban đầu bằng 0 và khởi tạo covariance. */
 void TrackUKF::initiate(const MeasurementVector& measurement) {
     x_.setZero();
     x_.head<4>() = measurement;
@@ -74,53 +93,24 @@ void TrackUKF::initiate(const MeasurementVector& measurement) {
     P_(3, 3) = p_pos;
     P_(2, 2) = 1e-2;
 
+    // Khởi tạo bất định vận tốc lớn vì observation đầu chưa cung cấp vận tốc.
     double p_vel = (10.0 * h) * (10.0 * h);
     P_(4, 4) = p_vel;
     P_(5, 5) = p_vel;
     P_(6, 6) = 1e-2;
     P_(7, 7) = 1e-2;
 
+    /** @brief Đối xứng và chặn trị riêng covariance; dùng jitter nếu phân rã eigen thất bại. */
     P_ = enforce_spd(P_);
 }
 
+/** @brief Chiếu state sang bốn chiều XYAH liên tục, không clip hay dùng sentinel. */
 TrackUKF::MeasurementVector TrackUKF::measurement_function(const StateVector& x) {
-    double cx = x(0);
-    double cy = x(1);
-    double a  = x(2);
-    double h  = x(3);
 
-    double w = a * h;
-    double xmin = cx - w * 0.5;
-    double xmax = cx + w * 0.5;
-    double ymin = cy - h * 0.5;
-    double ymax = cy + h * 0.5;
-
-    constexpr double IMG_WIDTH = 1242.0;
-    constexpr double IMG_HEIGHT = 375.0;
-
-    double xmin_obs = std::max(0.0, xmin);
-    double xmax_obs = std::min(IMG_WIDTH, xmax);
-    double ymin_obs = std::max(0.0, ymin);
-    double ymax_obs = std::min(IMG_HEIGHT, ymax);
-
-    if (xmin_obs >= xmax_obs || ymin_obs >= ymax_obs) {
-        MeasurementVector out;
-        out << -1000.0, -1000.0, a, h;
-        return out;
-    }
-
-    double w_obs = xmax_obs - xmin_obs;
-    double h_obs = ymax_obs - ymin_obs;
-
-    double cx_obs = (xmin_obs + xmax_obs) * 0.5;
-    double cy_obs = (ymin_obs + ymax_obs) * 0.5;
-    double a_obs = (h_obs > 0.0) ? (w_obs / h_obs) : a;
-
-    MeasurementVector out;
-    out << cx_obs, cy_obs, a_obs, h_obs;
-    return out;
+    return x.head<DIM_Z>();
 }
 
+/** @brief Lan truyền CTRV trong dt giây và biến đổi chiều cao theo exp(gamma·dt). */
 TrackUKF::StateVector TrackUKF::transition_function(const StateVector& x, double dt) {
     double cx    = x(0);
     double cy    = x(1);
@@ -132,6 +122,7 @@ TrackUKF::StateVector TrackUKF::transition_function(const StateVector& x, double
     double gamma = x(7);
 
     double cx_new, cy_new, vx_new, vy_new;
+    // Dùng giới hạn chuyển động thẳng để tránh chia cho omega gần 0.
     if (std::abs(omega) < 1e-4) {
         cx_new = cx + vx * dt;
         cy_new = cy + vy * dt;
@@ -148,6 +139,7 @@ TrackUKF::StateVector TrackUKF::transition_function(const StateVector& x, double
     }
 
     double a_new = a;
+    // Gamma là tốc độ log-height; chiều cao đổi theo hàm mũ trong dt giây.
     double h_new = h * std::exp(gamma * dt);
 
     StateVector out;
@@ -155,48 +147,41 @@ TrackUKF::StateVector TrackUKF::transition_function(const StateVector& x, double
     return out;
 }
 
+/** @brief Bù CMC rồi lan truyền sigma để dự đoán mean/covariance. */
 void TrackUKF::predict(const cv::Mat& H_camera) {
-    // 1. Áp dụng biến đổi camera (CMC) nếu có
-    if (!H_camera.empty() && H_camera.rows == 2 && H_camera.cols == 3) {
-        double h00 = H_camera.at<double>(0, 0);
-        double h01 = H_camera.at<double>(0, 1);
-        double h02 = H_camera.at<double>(0, 2);
-        double h10 = H_camera.at<double>(1, 0);
-        double h11 = H_camera.at<double>(1, 1);
-        double h12 = H_camera.at<double>(1, 2);
 
-        // Bù trừ vị trí [cx, cy]
-        double cx = x_(0);
-        double cy = x_(1);
-        x_(0) = h00 * cx + h01 * cy + h02;
-        x_(1) = h10 * cx + h11 * cy + h12;
+    // Ánh xạ mean và covariance từ hệ ảnh trước sang hệ ảnh hiện tại.
+    if (!H_camera.empty() && H_camera.rows == 2 && H_camera.cols == 3 && H_camera.channels() == 1) {
+        cv::Mat affine;
+        H_camera.convertTo(affine,CV_64F);
+        if (cv::checkRange(affine)) {
+            Eigen::Matrix2d A;
+            A << affine.at<double>(0,0),affine.at<double>(0,1),
+                 affine.at<double>(1,0),affine.at<double>(1,1);
+            double scale = std::sqrt(std::abs(A.determinant()));
+            if (std::isfinite(scale) && scale > 1e-6) {
+                x_.head<2>() = (A*x_.head<2>()).eval();
+                x_(0) += affine.at<double>(0,2); x_(1) += affine.at<double>(1,2);
+                x_.segment<2>(4) = (A*x_.segment<2>(4)).eval();
+                x_(3) *= scale;
 
-        Eigen::Matrix2d R2x2;
-        R2x2 << h00, h01,
-                h10, h11;
-        double det = std::abs(R2x2.determinant());
-        double scale = std::sqrt(std::max(det, 1e-6));
-        Eigen::Matrix2d R_rot = R2x2 / (scale + 1e-6);
-
-        // Bù trừ vận tốc [vx, vy]
-        Eigen::Vector2d vel = x_.segment<2>(4);
-        x_.segment<2>(4) = R_rot * vel;
-
-        x_(3) *= scale;
-        x_(7) *= scale;
-
-        // Truyền biến đổi vào hiệp phương sai P
-        P_.block<2, 2>(0, 0) = R2x2 * P_.block<2, 2>(0, 0) * R2x2.transpose();
-        P_.block<2, 2>(4, 4) = R_rot * P_.block<2, 2>(4, 4) * R_rot.transpose();
+                // J giữ gamma không đổi; phép nhân toàn P truyền cả covariance chéo.
+                StateCovariance J = StateCovariance::Identity();
+                J.block<2,2>(0,0) = A; J.block<2,2>(4,4) = A; J(3,3) = scale;
+                P_ = (J*P_*J.transpose()).eval();
+            }
+        }
     }
 
+    /** @brief Đối xứng và chặn trị riêng covariance; dùng jitter nếu phân rã eigen thất bại. */
     P_ = enforce_spd(P_);
+    /** @brief Tạo nhiễu quá trình theo chiều cao; hiện chưa hiệu chỉnh Q theo dt biến thiên. */
     StateCovariance Q = get_dynamic_Q(x_(3));
 
-    // 2. Tính các điểm Sigma cho bước dự đoán
     double n = static_cast<double>(DIM_X);
     double gamma = std::sqrt(n + lambda_);
 
+    // Lấy căn covariance để tạo 17 sigma points quanh mean dự đoán.
     Eigen::SelfAdjointEigenSolver<StateCovariance> es(P_);
     Eigen::Matrix<double, DIM_X, 1> ev = es.eigenvalues().cwiseMax(1e-5);
     StateCovariance sqrtP = es.eigenvectors() * ev.cwiseSqrt().asDiagonal();
@@ -208,13 +193,12 @@ void TrackUKF::predict(const cv::Mat& H_camera) {
         sigmas.col(i + 1 + DIM_X) = x_ - gamma * sqrtP.col(i);
     }
 
-    // 3. Lan truyền Sigma qua hàm chuyển đổi trạng thái phi tuyến f(x, dt)
+    // Lan truyền từng sigma qua CTRV, rồi khôi phục moment bằng trọng số Merwe.
     Eigen::Matrix<double, DIM_X, NUM_SIGMAS> sigmas_f;
     for (int i = 0; i < NUM_SIGMAS; ++i) {
         sigmas_f.col(i) = transition_function(sigmas.col(i), dt_);
     }
 
-    // 4. Ước lượng Mean và Covariance dự đoán
     StateVector x_pred = StateVector::Zero();
     for (int i = 0; i < NUM_SIGMAS; ++i) {
         x_pred += Wm_(i) * sigmas_f.col(i);
@@ -225,12 +209,16 @@ void TrackUKF::predict(const cv::Mat& H_camera) {
         StateVector diff = sigmas_f.col(i) - x_pred;
         P_pred += Wc_(i) * (diff * diff.transpose());
     }
+    // Bổ sung nhiễu quá trình sau khi cộng moment của các sigma đã lan truyền.
     P_pred += Q;
 
     x_ = x_pred;
+    if (!x_.allFinite()) throw std::runtime_error("Non-finite UKF prediction");
+    /** @brief Đối xứng và chặn trị riêng covariance; dùng jitter nếu phân rã eigen thất bại. */
     P_ = enforce_spd(P_pred);
 }
 
+/** @brief Correction XYAH bằng giải hệ LDLT và covariance Joseph. */
 void TrackUKF::update(const MeasurementVector& measurement) {
     double h = std::max(x_(3), 1.0);
     double std_pos = 0.03 * h;
@@ -241,58 +229,27 @@ void TrackUKF::update(const MeasurementVector& measurement) {
     R(1, 1) = std_pos * std_pos;
     R(2, 2) = 1e-4;
     R(3, 3) = std_h * std_h;
+    /** @brief Đối xứng và chặn trị riêng covariance đo; dùng jitter nếu phân rã thất bại. */
     R = enforce_spd_meas(R);
 
-    // 1. Sinh Sigma points từ trạng thái dự đoán
-    double n = static_cast<double>(DIM_X);
-    double gamma = std::sqrt(n + lambda_);
+    if (!measurement.allFinite()) throw std::runtime_error("Non-finite UKF measurement");
+    // Observation tuyến tính nên không cần sinh lại sigma trong correction.
+    MeasurementVector z_pred = x_.head<DIM_Z>();
+    /** @brief Đối xứng và chặn trị riêng covariance đo; dùng jitter nếu phân rã thất bại. */
+    MeasurementCovariance Pzz = enforce_spd_meas(P_.block<DIM_Z,DIM_Z>(0,0) + R);
+    Eigen::Matrix<double,DIM_X,DIM_Z> Pxz = P_.leftCols<DIM_Z>();
+    // Giải hệ để lấy Kalman gain, tránh tạo nghịch đảo Pzz tường minh.
+    Eigen::LDLT<MeasurementCovariance> solver(Pzz);
+    if (solver.info() != Eigen::Success || !solver.isPositive()) throw std::runtime_error("UKF correction factorization failed");
+    Eigen::Matrix<double,DIM_X,DIM_Z> K = solver.solve(Pxz.transpose()).transpose();
+    x_ += K*(measurement-z_pred);
+    if (!x_.allFinite()) throw std::runtime_error("Non-finite UKF correction");
 
-    Eigen::SelfAdjointEigenSolver<StateCovariance> es(P_);
-    Eigen::Matrix<double, DIM_X, 1> ev = es.eigenvalues().cwiseMax(1e-5);
-    StateCovariance sqrtP = es.eigenvectors() * ev.cwiseSqrt().asDiagonal();
-
-    Eigen::Matrix<double, DIM_X, NUM_SIGMAS> sigmas;
-    sigmas.col(0) = x_;
-    for (int i = 0; i < DIM_X; ++i) {
-        sigmas.col(i + 1)         = x_ + gamma * sqrtP.col(i);
-        sigmas.col(i + 1 + DIM_X) = x_ - gamma * sqrtP.col(i);
-    }
-
-    // 2. Chiếu Sigma sang không gian đo lường h(x)
-    Eigen::Matrix<double, DIM_Z, NUM_SIGMAS> sigmas_h;
-    for (int i = 0; i < NUM_SIGMAS; ++i) {
-        sigmas_h.col(i) = measurement_function(sigmas.col(i));
-    }
-
-    // 3. Ước lượng Mean và Covariance của đo lường
-    MeasurementVector z_pred = MeasurementVector::Zero();
-    for (int i = 0; i < NUM_SIGMAS; ++i) {
-        z_pred += Wm_(i) * sigmas_h.col(i);
-    }
-
-    MeasurementCovariance Pzz = MeasurementCovariance::Zero();
-    for (int i = 0; i < NUM_SIGMAS; ++i) {
-        MeasurementVector diff_z = sigmas_h.col(i) - z_pred;
-        Pzz += Wc_(i) * (diff_z * diff_z.transpose());
-    }
-    Pzz += R;
-    Pzz = enforce_spd_meas(Pzz);
-
-    // 4. Tính Hiệp phương sai chéo Pxz
-    Eigen::Matrix<double, DIM_X, DIM_Z> Pxz = Eigen::Matrix<double, DIM_X, DIM_Z>::Zero();
-    for (int i = 0; i < NUM_SIGMAS; ++i) {
-        StateVector diff_x = sigmas.col(i) - x_;
-        MeasurementVector diff_z = sigmas_h.col(i) - z_pred;
-        Pxz += Wc_(i) * (diff_x * diff_z.transpose());
-    }
-
-    // 5. Kalman Gain K = Pxz * Pzz^-1
-    Eigen::Matrix<double, DIM_X, DIM_Z> K = Pxz * Pzz.inverse();
-
-    MeasurementVector innovation = measurement - z_pred;
-    x_ = x_ + K * innovation;
-    P_ = P_ - K * Pzz * K.transpose();
-    P_ = enforce_spd(P_);
+    // Dạng Joseph giảm sai số đối xứng/PSD do làm tròn trong phép trừ covariance.
+    StateCovariance I_KH = StateCovariance::Identity();
+    I_KH.leftCols<DIM_Z>() -= K;
+    /** @brief Đối xứng và chặn trị riêng covariance; dùng jitter nếu phân rã eigen thất bại. */
+    P_ = enforce_spd((I_KH*P_*I_KH.transpose() + K*R*K.transpose()).eval());
 }
 
-} // namespace ukf_deepsort
+}

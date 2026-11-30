@@ -1,22 +1,51 @@
+/**
+ * @file YoloDetector.cpp
+ * @brief Letterbox, suy luận và giải mã YOLO cho 6 lớp giao thông.
+ * @details Hỗ trợ engine 80 lớp COCO (argmax cả 80 lớp rồi ánh xạ về 6 lớp giao thông 0..5) hoặc engine 6 lớp giao thông trực tiếp; chuyển bbox về ảnh gốc và clip hai góc trước NMS.
+ */
 #include "models/YoloDetector.hpp"
 #include <algorithm>
 #include <iostream>
+#include <cmath>
+#include <stdexcept>
+#include "utils/Validation.hpp"
+#include "utils/Profiling.hpp"
 
 namespace ukf_deepsort {
 
-YoloDetector::YoloDetector(const std::string& engine_path, float conf_thresh, float nms_thresh, int num_classes, int input_w, int input_h)
-    : conf_thresh_(conf_thresh), nms_thresh_(nms_thresh), num_classes_(num_classes), input_w_(input_w), input_h_(input_h) {
+/** @brief Nạp YOLO và kiểm contract FP32 cho 80 lớp COCO hoặc 6 lớp giao thông. */
+YoloDetector::YoloDetector(const std::string& engine_path, float conf_thresh, float nms_thresh)
+    : conf_thresh_(conf_thresh), nms_thresh_(nms_thresh) {
     engine_ = std::make_unique<TrtEngine>(engine_path);
+    bool configured = false;
+    const std::pair<int, int> resolutions[] = {{640, 640}, {384, 640}};
+    for (const auto& res : resolutions) {
+        int h = res.first, w = res.second;
+        int anchors = (h / 8) * (w / 8) + (h / 16) * (w / 16) + (h / 32) * (w / 32);
+        for (int cls : {6, 80}) {
+            if (engine_->configure({1, 3, h, w}, {1, 4 + cls, anchors}) && engine_->max_batch() == 1) {
+                input_h_ = h;
+                input_w_ = w;
+                num_classes_ = cls;
+                num_anchors_ = anchors;
+                configured = true;
+                break;
+            }
+        }
+        if (configured) break;
+    }
+    if (!configured)
+        throw std::runtime_error("Unsupported YOLO engine: require FP32 [1,3,640,640] or [1,3,384,640] with 6 or 80 classes");
     input_buffer_.resize(1 * 3 * input_h_ * input_w_, 0.0f);
-    num_anchors_ = (input_h_ / 8) * (input_w_ / 8) + (input_h_ / 16) * (input_w_ / 16) + (input_h_ / 32) * (input_w_ / 32);
-    int num_channels = 4 + num_classes_;
-    output_buffer_.resize(1 * num_channels * num_anchors_, 0.0f);
+    output_buffer_.resize(1 * (4 + num_classes_) * num_anchors_, 0.0f);
 }
 
+/** @brief Letterbox 640×640, padding 114 rồi đổi RGB/CHW và chia 255 trên CPU. */
 void YoloDetector::preprocess(const cv::Mat& image, float& scale, int& pad_x, int& pad_y) {
+    // Giữ tỷ lệ ảnh, sau đó resize và padding đối xứng theo số pixel nguyên.
     float r = std::min(static_cast<float>(input_w_) / image.cols, static_cast<float>(input_h_) / image.rows);
-    int new_unpad_w = static_cast<int>(std::round(image.cols * r));
-    int new_unpad_h = static_cast<int>(std::round(image.rows * r));
+    int new_unpad_w = std::max(1, static_cast<int>(std::round(image.cols * r)));
+    int new_unpad_h = std::max(1, static_cast<int>(std::round(image.rows * r)));
 
     cv::Mat resized;
     cv::resize(image, resized, cv::Size(new_unpad_w, new_unpad_h));
@@ -24,18 +53,22 @@ void YoloDetector::preprocess(const cv::Mat& image, float& scale, int& pad_x, in
     pad_x = (input_w_ - new_unpad_w) / 2;
     pad_y = (input_h_ - new_unpad_h) / 2;
 
+    // Màu padding 114 phải giống đường CUDA và quy ước export model.
     cv::Mat padded(input_h_, input_w_, CV_8UC3, cv::Scalar(114, 114, 114));
     resized.copyTo(padded(cv::Rect(pad_x, pad_y, new_unpad_w, new_unpad_h)));
 
     scale = r;
 
-    // Chuyển BGR -> RGB, chuẩn hóa [0, 1] và định dạng CHW
     cv::Mat rgb;
     cv::cvtColor(padded, rgb, cv::COLOR_BGR2RGB);
 
     int channel_size = input_w_ * input_h_;
+    /** @brief Lấy con trỏ chỉ đọc tới buffer ảnh GPU; caller không sở hữu buffer. */
+    // CHW gồm ba plane liên tiếp; không ghi xen kẽ RGB như layout HWC.
     float* r_plane = input_buffer_.data();
+    /** @brief Lấy con trỏ chỉ đọc tới buffer ảnh GPU; caller không sở hữu buffer. */
     float* g_plane = input_buffer_.data() + channel_size;
+    /** @brief Lấy con trỏ chỉ đọc tới buffer ảnh GPU; caller không sở hữu buffer. */
     float* b_plane = input_buffer_.data() + 2 * channel_size;
 
     for (int y = 0; y < input_h_; ++y) {
@@ -49,6 +82,7 @@ void YoloDetector::preprocess(const cv::Mat& image, float& scale, int& pad_x, in
     }
 }
 
+/** @brief Giữ hộp có score cao và loại hộp chồng lấp vượt ngưỡng trong cùng lớp. */
 void YoloDetector::nms(std::vector<Detection>& dets, float nms_thresh) {
     std::sort(dets.begin(), dets.end(), [](const Detection& a, const Detection& b) {
         return a.conf > b.conf;
@@ -69,6 +103,7 @@ void YoloDetector::nms(std::vector<Detection>& dets, float nms_thresh) {
             if (dets[i].class_id != dets[j].class_id) continue;
 
             const BBox& b2 = dets[j].bbox;
+            // Hoàn tác padding và scale; clip cả hai góc để không nới rộng hộp ở biên.
             float x1 = std::max(b1.x, b2.x);
             float y1 = std::max(b1.y, b2.y);
             float x2 = std::min(b1.x + b1.w, b2.x + b2.w);
@@ -86,18 +121,19 @@ void YoloDetector::nms(std::vector<Detection>& dets, float nms_thresh) {
     dets = keep;
 }
 
+/** @brief Giải mã layout [1,4+num_classes,num_anchors], đổi bbox về ảnh gốc và NMS theo 6 lớp giao thông. */
 std::vector<Detection> YoloDetector::postprocess(const cv::Mat& image, float scale, int pad_x, int pad_y) {
     std::vector<Detection> raw_dets;
 
-    // Output shape: [1, 4 + num_classes, num_anchors]
-    const int num_channels = 4 + num_classes_;
     const int num_anchors = num_anchors_;
 
+    // Layout channel-first: phần tử kênh c, vị trí i nằm tại c×num_anchors+i.
     for (int i = 0; i < num_anchors; ++i) {
-        // Tìm class có confidence lớn nhất
+
         float max_score = 0.0f;
         int max_cls = -1;
 
+        // Argmax toàn bộ các lớp của engine trước khi ánh xạ sang 6 lớp giao thông.
         for (int c = 0; c < num_classes_; ++c) {
             float score = output_buffer_[(4 + c) * num_anchors + i];
             if (score > max_score) {
@@ -106,25 +142,19 @@ std::vector<Detection> YoloDetector::postprocess(const cv::Mat& image, float sca
             }
         }
 
-        // Lọc theo ngưỡng confidence
-        if (max_cls >= 0 && max_score >= conf_thresh_) {
+        int traffic_cls = (num_classes_ == 6) ? max_cls : coco_to_traffic_class(max_cls);
+        if (traffic_cls >= 0 && max_score >= conf_thresh_) {
             float cx = output_buffer_[0 * num_anchors + i];
             float cy = output_buffer_[1 * num_anchors + i];
             float w  = output_buffer_[2 * num_anchors + i];
             float h  = output_buffer_[3 * num_anchors + i];
 
-            // Chuyển ngược từ padded sang ảnh gốc
+            // Hoàn tác padding và scale; clip cả hai góc để không nới rộng hộp ở biên.
             float x1 = (cx - w * 0.5f - pad_x) / scale;
             float y1 = (cy - h * 0.5f - pad_y) / scale;
-            float orig_w = w / scale;
-            float orig_h = h / scale;
-
-            x1 = std::max(0.0f, std::min(x1, static_cast<float>(image.cols - 1)));
-            y1 = std::max(0.0f, std::min(y1, static_cast<float>(image.rows - 1)));
-            orig_w = std::min(orig_w, static_cast<float>(image.cols) - x1);
-            orig_h = std::min(orig_h, static_cast<float>(image.rows) - y1);
-
-            raw_dets.emplace_back(BBox(x1, y1, orig_w, orig_h), max_score, max_cls);
+            BBox clipped;
+            if (!std::isfinite(max_score) || !clip_bbox(BBox(x1,y1,w/scale,h/scale), image.cols, image.rows, clipped)) continue;
+            raw_dets.emplace_back(clipped, max_score, traffic_cls);
         }
     }
 
@@ -132,21 +162,30 @@ std::vector<Detection> YoloDetector::postprocess(const cv::Mat& image, float sca
     return raw_dets;
 }
 
-std::vector<Detection> YoloDetector::detect(const cv::Mat& image) {
-    if (image.empty() || !is_valid()) return {};
-
-    float scale = 1.0f;
-    int pad_x = 0, pad_y = 0;
-    preprocess(image, scale, pad_x, pad_y);
-
-    std::vector<void*> host_inputs = { input_buffer_.data() };
-    std::vector<void*> host_outputs = { output_buffer_.data() };
-
-    if (!engine_->infer(host_inputs, host_outputs)) {
-        return {};
+/** @brief Chạy tiền xử lý CPU/CUDA, inference và decode/NMS trên cùng frame. */
+std::vector<Detection> YoloDetector::detect(const cv::Mat& image, const CudaFrame* gpu) {
+    if (image.empty() || image.type() != CV_8UC3 || !is_valid()) throw std::runtime_error("Invalid YOLO input/runtime");
+    float scale = std::min(float(input_w_)/image.cols, float(input_h_)/image.rows);
+    int rw = std::max(1, int(std::round(image.cols*scale)));
+    int rh = std::max(1, int(std::round(image.rows*scale)));
+    int pad_x = (input_w_-rw)/2, pad_y = (input_h_-rh)/2;
+    bool device = false;
+    {
+        ProfileRange range("YOLO/preprocess");
+#ifdef USE_CUDA_PREPROCESS
+        if (gpu) {
+            if (!cuda_yolo(*gpu,image.cols,image.rows,rw,rh,pad_x,pad_y,engine_->device_input(),engine_->stream(),input_w_,input_h_))
+                throw std::runtime_error("CUDA YOLO preprocess failed");
+            device = true;
+        } else
+#endif
+        { (void)gpu; preprocess(image,scale,pad_x,pad_y); }
     }
-
-    return postprocess(image, scale, pad_x, pad_y);
+    // Inference lỗi phải báo lỗi, không giả làm một frame không có detection.
+    if (!engine_->infer(input_buffer_.data(),input_buffer_.size(),output_buffer_.data(),output_buffer_.size(),device))
+        throw std::runtime_error("YOLO inference failed");
+    ProfileRange range("YOLO/decode_NMS");
+    /** @brief Giải mã layout [1,84,8400], đổi bbox về ảnh gốc và NMS theo lớp. */
+    return postprocess(image,scale,pad_x,pad_y);
 }
-
-} // namespace ukf_deepsort
+}
